@@ -51,7 +51,7 @@ in
   };
 
   flake.nixosModules.halcyon =
-    { ... }:
+    { pkgs, ... }:
     {
       imports = [
         self.nixosModules.apps
@@ -97,5 +97,36 @@ in
       systemd.tmpfiles.rules = [ "d /mnt/jetscratch 0755 nate users -" ];
       # Jet dev: off-drive cargo targets, candidates and scratch (Tools/agent/jet-env).
       environment.variables.JET_SCRATCH_ROOT = "/mnt/jetscratch";
+
+      # The scratch NVMe is a DRAM-less drive that Jet agents fill and empty
+      # every day. Untrimmed, its writes fell to 5-25 MB/s and a write backlog
+      # froze the whole desktop (2026-11-11). Trim every filesystem daily, and
+      # trim the scratch drive on its own timer as well, so it is never skipped.
+      services.fstrim.interval = "daily";
+      systemd.services.jetscratch-fstrim = {
+        description = "Trim the Jet scratch drive";
+        unitConfig.RequiresMountsFor = "/mnt/jetscratch";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.util-linux}/bin/fstrim --verbose /mnt/jetscratch";
+          IOSchedulingClass = "idle";
+        };
+      };
+      systemd.timers.jetscratch-fstrim = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "*-*-* 00/6:30:00";
+          Persistent = true;
+          RandomizedDelaySec = "10min";
+        };
+      };
+
+      # Cap unwritten data so one slow disk can never stall every program:
+      # writers are throttled at 1 GiB of dirty pages instead of about 12 GiB
+      # (20% of RAM), and background writeback starts at 256 MiB.
+      boot.kernel.sysctl = {
+        "vm.dirty_bytes" = 1024 * 1024 * 1024;
+        "vm.dirty_background_bytes" = 256 * 1024 * 1024;
+      };
     };
 }
