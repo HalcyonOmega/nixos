@@ -128,5 +128,13 @@ in
         "vm.dirty_bytes" = 1024 * 1024 * 1024;
         "vm.dirty_background_bytes" = 256 * 1024 * 1024;
       };
+
+      # A crashing compiler that reserves terabytes of address space wrote
+      # dumps of tens of GB each (2026-12-23). Keep dumps small and few.
+      systemd.coredump.settings.Coredump = {
+        ProcessSizeMax = "1G";
+        ExternalSizeMax = "1G";
+        MaxUse = "2G";
+      };
     };
 }
