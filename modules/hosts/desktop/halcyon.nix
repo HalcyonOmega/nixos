@@ -94,7 +94,13 @@ in
           "x-systemd.device-timeout=5s"
         ];
       };
-      systemd.tmpfiles.rules = [ "d /mnt/jetscratch 0755 nate users -" ];
+      systemd.tmpfiles.rules = [
+        "d /mnt/jetscratch 0755 nate users -"
+        # Only programs that ask for huge pages may make the kernel look for
+        # them. With "defer+madvise" kswapd emptied memory without end (about
+        # 340 MB/s, 36 GB swapped out) while 43 GB was free (2026-12-23).
+        "w /sys/kernel/mm/transparent_hugepage/defrag - - - - madvise"
+      ];
       # Jet dev: off-drive cargo targets, candidates and scratch (Tools/agent/jet-env).
       environment.variables.JET_SCRATCH_ROOT = "/mnt/jetscratch";
 
